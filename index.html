@@ -51,6 +51,22 @@
         0 0 0 1px rgba(255, 255, 255, 0.12),
         inset 0 0 0 1px rgba(255, 255, 255, 0.06);
       flex-shrink: 0;
+      transition: box-shadow 0.45s ease;
+    }
+    .stage-wrapper::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 6;
+      opacity: 0;
+      transition: opacity 0.5s ease;
+      background:
+        radial-gradient(circle at 50% 44%, rgba(0, 245, 255, 0) 42%, rgba(2, 3, 10, 0.72) 100%),
+        linear-gradient(135deg, rgba(0, 245, 255, 0.08), transparent 40%, rgba(254, 44, 85, 0.09));
+    }
+    .stage-wrapper.dark-mode::after {
+      opacity: 1;
     }
 
     #three-container {
@@ -2101,7 +2117,7 @@
 
     // 灯光系统（影棚三点布光 + 暗夜赛博炫彩霓虹系统）
     const dayBgColor = new THREE.Color(0x151314);
-    const nightBgColor = new THREE.Color(0x03040a);
+    const nightBgColor = new THREE.Color(0x010206);
     let darkMode = false;
     let darkBlend = 0;
 
@@ -2127,17 +2143,17 @@
     scene.add(rimLight);
 
     // 暗夜模式专属：顶置舞台聚光灯 + 左右流动青/粉赛博霓虹灯
-    const darkSpotLight = new THREE.SpotLight(0xd8f3ff, 0.0, 24, Math.PI / 4.8, 0.65, 1.15);
+    const darkSpotLight = new THREE.SpotLight(0xd8f3ff, 0.0, 24, Math.PI / 6.0, 0.72, 1.05);
     darkSpotLight.position.set(0, 9.5, 0.8);
     darkSpotLight.target.position.set(0, 0.15, 0.2);
     scene.add(darkSpotLight);
     scene.add(darkSpotLight.target);
 
-    const neonLightCyan = new THREE.PointLight(0x00f5ff, 0.0, 12, 1.35);
+    const neonLightCyan = new THREE.PointLight(0x00f5ff, 0.0, 14, 1.1);
     neonLightCyan.position.set(-3.4, 2.4, 0.5);
     scene.add(neonLightCyan);
 
-    const neonLightMagenta = new THREE.PointLight(0xfe2c55, 0.0, 12, 1.35);
+    const neonLightMagenta = new THREE.PointLight(0xfe2c55, 0.0, 14, 1.1);
     neonLightMagenta.position.set(3.4, 2.4, -0.5);
     scene.add(neonLightMagenta);
 
@@ -2337,6 +2353,17 @@
     const matSmokedGlass = new THREE.MeshStandardMaterial({ color: 0x0b101b, roughness: 0.08, metalness: 0.25, transparent: true, opacity: 0.72, envMapIntensity: 1.8 });
     const matClearGlass = new THREE.MeshStandardMaterial({ color: 0xdff6ff, roughness: 0.06, metalness: 0.15, transparent: true, opacity: 0.34, envMapIntensity: 2.0 });
 
+    const envMaterials = [
+      [matAnodizedBlack, 1.35],
+      [matGunmetal, 1.4],
+      [matBrushedAlum, 1.55],
+      [matChrome, 1.85],
+      [matBrass, 1.6],
+      [matSmokedGlass, 1.8],
+      [matClearGlass, 2.0]
+    ];
+    const cyberGlowItems = [];
+
     // 打印机主框架容器（轻微斜摆更有直播间实拍感）
     const machineGroup = new THREE.Group();
     machineGroup.rotation.y = 0.08;
@@ -2356,6 +2383,22 @@
     subChassis.position.set(0, 0.095, 0.3);
     subChassis.receiveShadow = true; subChassis.castShadow = true;
     machineGroup.add(subChassis);
+
+    // 暗夜模式专属：底盘霓虹氛围灯带 + 地面反光光晕
+    const underglowMat = new THREE.MeshBasicMaterial({
+      color: 0x00f5ff,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const underglowStrip = new THREE.Mesh(createRoundedBox(3.92, 0.025, 9.28, 0.18, 0.008), underglowMat);
+    underglowStrip.position.set(0, 0.032, 0.3);
+    machineGroup.add(underglowStrip);
+    const underglowFloor = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 11.2), underglowMat);
+    underglowFloor.rotation.x = -Math.PI / 2;
+    underglowFloor.position.set(0, 0.004, 0.3);
+    machineGroup.add(underglowFloor);
 
     const platen = new THREE.Mesh(createRoundedBox(3.48, 0.06, 8.76, 0.1, 0.015), matAnodizedBlack);
     platen.position.set(0, 0.16, 0.3);
@@ -2516,15 +2559,17 @@
       cissGroup.add(glassChamber);
 
       const liquidH = cissLevels[i];
+      const inkMat = new THREE.MeshStandardMaterial({
+        color: col,
+        emissive: col,
+        emissiveIntensity: i < 3 ? 0.48 : 0.06,
+        roughness: 0.12,
+        metalness: 0.15
+      });
+      cyberGlowItems.push({ mat: inkMat, base: i < 3 ? 0.48 : 0.06, night: i < 3 ? 2.4 : 0.35 });
       const inkLiquid = new THREE.Mesh(
         new THREE.CylinderGeometry(0.094, 0.094, liquidH, 18),
-        new THREE.MeshStandardMaterial({
-          color: col,
-          emissive: col,
-          emissiveIntensity: i < 3 ? 0.48 : 0.06,
-          roughness: 0.12,
-          metalness: 0.15
-        })
+        inkMat
       );
       inkLiquid.position.set(0, -0.14 + liquidH / 2, tz);
       cissGroup.add(inkLiquid);
@@ -2745,6 +2790,7 @@
         transparent: true,
         opacity: 0.82
       });
+      cyberGlowItems.push({ mat: hoseMat, base: i < 3 ? 0.35 : 0.04, night: i < 3 ? 1.85 : 0.25 });
       const mesh = new THREE.Mesh(new THREE.BufferGeometry(), hoseMat);
       mesh.castShadow = false;
       gantryGroup.add(mesh);
@@ -2815,14 +2861,16 @@
 
     cmykColors.forEach((col, i) => {
       const tx = -0.18 + i * 0.12;
+      const barMat = new THREE.MeshStandardMaterial({
+        color: col,
+        emissive: col,
+        emissiveIntensity: i < 3 ? 0.95 : 0.18,
+        roughness: 0.15
+      });
+      cyberGlowItems.push({ mat: barMat, base: i < 3 ? 0.95 : 0.18, night: i < 3 ? 2.8 : 0.55 });
       const bar = new THREE.Mesh(
         new THREE.BoxGeometry(0.065, 0.14, 0.02),
-        new THREE.MeshStandardMaterial({
-          color: col,
-          emissive: col,
-          emissiveIntensity: i < 3 ? 0.95 : 0.18,
-          roughness: 0.15
-        })
+        barMat
       );
       bar.position.set(tx, 0.02, 0.245);
       headGroup.add(bar);
@@ -3395,11 +3443,12 @@
         laserMat.color.setHex(currentJob.ledColor);
         laserMat.opacity = 0.58 + Math.sin(elapsed * 45) * 0.25;
       } else {
-        // 空闲待机：打印头缓慢回中，灯带呼吸
+        // 空闲待机：打印头缓慢回中，灯带呼吸，暗夜模式保留微弱激光瞄准点
         headX += (0 - headX) * Math.min(1, dt * 4);
         headGroup.position.x = headX;
         updateRibbonCable(headX);
-        laserMat.opacity = 0;
+        laserMat.color.setHex(0x00f5ff);
+        laserMat.opacity = darkBlend * 0.26;
         headLight.intensity = 0;
         ledMat.emissiveIntensity = 1.1 + Math.sin(elapsed * 3) * 0.5;
       }
@@ -3439,36 +3488,52 @@
         }
       }
 
-      // 3.5 暗夜赛博炫彩灯光平滑过渡
+      // 3.5 暗夜赛博炫彩灯光平滑过渡（同步压暗影棚 IBL 柔光箱反射 + 点亮底盘/墨仓/供墨管霓虹）
       const targetDark = darkMode ? 1 : 0;
       darkBlend += (targetDark - darkBlend) * Math.min(1, dt * 4.5);
       scene.background.lerpColors(dayBgColor, nightBgColor, darkBlend);
-      hemiLight.intensity = 0.85 * (1 - darkBlend) + 0.14 * darkBlend;
-      keyLight.intensity = 1.35 * (1 - darkBlend) + 0.16 * darkBlend;
-      rimLight.intensity = 0.45 * (1 - darkBlend) + 0.25 * darkBlend;
-      darkSpotLight.intensity = 2.55 * darkBlend;
-      neonLightCyan.intensity = darkBlend * (2.6 + Math.sin(elapsed * 2.6) * 0.55);
-      neonLightMagenta.intensity = darkBlend * (2.5 + Math.cos(elapsed * 2.1) * 0.55);
+      hemiLight.intensity = 0.88 * (1 - darkBlend) + 0.025 * darkBlend;
+      keyLight.intensity = 1.48 * (1 - darkBlend) + 0.015 * darkBlend;
+      rimLight.intensity = 0.65 * (1 - darkBlend) + 0.08 * darkBlend;
+      if ("environmentIntensity" in scene) {
+        scene.environmentIntensity = 1 - darkBlend * 0.90;
+      }
+      envMaterials.forEach(([mat, base]) => {
+        mat.envMapIntensity = base * (1 - darkBlend * 0.90);
+      });
+      if (renderer.toneMappingExposure !== undefined) {
+        renderer.toneMappingExposure = 1.18 - darkBlend * 0.22;
+      }
+
+      darkSpotLight.intensity = 3.8 * darkBlend;
+      neonLightCyan.intensity = darkBlend * (4.8 + Math.sin(elapsed * 2.6) * 0.8);
+      neonLightMagenta.intensity = darkBlend * (4.6 + Math.cos(elapsed * 2.1) * 0.8);
       neonLightCyan.position.z = Math.sin(elapsed * 1.1) * 2.8;
       neonLightMagenta.position.z = Math.cos(elapsed * 0.95) * 2.8;
+
+      underglowMat.opacity = darkBlend * (0.42 + Math.sin(elapsed * 3.1) * 0.08);
+      underglowMat.color.setHSL((elapsed * 0.12 + 0.5) % 1, 1.0, 0.55);
+      cyberGlowItems.forEach((item) => {
+        item.mat.emissiveIntensity = item.base + (item.night - item.base) * darkBlend;
+      });
 
       if (darkBlend > 0.02) {
         const hue = (elapsed * 0.12) % 1;
         railLedMat.color.setHSL(hue, 1.0, 0.55);
         railLedMat.emissive.setHSL(hue, 1.0, 0.55);
-        railLedMat.emissiveIntensity = 0.12 + darkBlend * (2.2 + Math.sin(elapsed * 4.2) * 0.6);
+        railLedMat.emissiveIntensity = 0.12 + darkBlend * (2.6 + Math.sin(elapsed * 4.2) * 0.6);
         if (!currentJob) {
           ledMat.color.setHSL((hue + 0.5) % 1, 1.0, 0.55);
           ledMat.emissive.setHSL((hue + 0.5) % 1, 1.0, 0.55);
-          ledMat.emissiveIntensity = 1.8 + darkBlend * (1.8 + Math.sin(elapsed * 5) * 0.6);
+          ledMat.emissiveIntensity = 1.8 + darkBlend * (2.2 + Math.sin(elapsed * 5) * 0.6);
         } else {
-          headLight.intensity *= (1 + darkBlend * 1.25);
+          headLight.intensity *= (1 + darkBlend * 1.4);
         }
       } else {
         railLedMat.emissiveIntensity = 0.12;
       }
 
-      // 4. 影棚 3/4 电影级极慢巡航运镜（左右 + 上下 + 拉远拉近，约 2 分钟一圈）+ 盖章微震
+      // 4. 影棚 3/4 电影级巡航运镜（左右 + 上下 + 拉远拉近，约 18 秒一圈，可用滑块调速）+ 盖章微震
       cameraShake *= Math.max(0, 1 - dt * 12);
       const shakeX = (Math.random() - 0.5) * cameraShake;
       const shakeY = (Math.random() - 0.5) * cameraShake;
@@ -3479,24 +3544,24 @@
       const camSpeed = camSpeedEl ? parseFloat(camSpeedEl.value) : 1.0;
       if (autoMotion) camPhase += dt * camSpeed;
 
-      const autoYaw = autoMotion ? Math.sin(camPhase * 0.055) * 0.22 : 0;
-      const autoPitch = autoMotion ? Math.sin(camPhase * 0.038) * 0.09 : 0;
-      const autoZoom = autoMotion ? 1 + Math.sin(camPhase * 0.044) * 0.09 : 1;
+      const autoYaw = autoMotion ? Math.sin(camPhase * 0.34) * 0.36 : 0;
+      const autoPitch = autoMotion ? Math.sin(camPhase * 0.24) * 0.14 : 0;
+      const autoZoom = autoMotion ? 1 + Math.sin(camPhase * 0.28) * 0.14 : 1;
 
-      const effYaw = Math.max(-0.55, Math.min(0.55, targetCamAngle.yaw + autoYaw));
-      const effPitch = Math.max(-0.35, Math.min(0.35, targetCamAngle.pitch + autoPitch));
+      const effYaw = Math.max(-0.65, Math.min(0.65, targetCamAngle.yaw + autoYaw));
+      const effPitch = Math.max(-0.4, Math.min(0.4, targetCamAngle.pitch + autoPitch));
 
-      const desiredX = (Math.sin(effYaw) * 4.4 + 0.55) * autoZoom + shakeX;
-      const desiredY = (7.4 + effPitch * 3.2) * autoZoom + shakeY;
+      const desiredX = (Math.sin(effYaw) * 4.6 + 0.55) * autoZoom + shakeX;
+      const desiredY = (7.4 + effPitch * 3.4) * autoZoom + shakeY;
       const desiredZ = (Math.cos(effYaw) * 7.8) * autoZoom;
 
       camera.position.x += (desiredX - camera.position.x) * Math.min(1, dt * 4.2);
       camera.position.y += (desiredY - camera.position.y) * Math.min(1, dt * 4.2);
       camera.position.z += (desiredZ - camera.position.z) * Math.min(1, dt * 4.2);
       camera.lookAt(
-        autoMotion ? Math.sin(camPhase * 0.055) * 0.16 : 0,
+        autoMotion ? Math.sin(camPhase * 0.34) * 0.22 : 0,
         0.38,
-        0.25 + (autoMotion ? Math.sin(camPhase * 0.038) * 0.22 : 0)
+        0.25 + (autoMotion ? Math.sin(camPhase * 0.24) * 0.28 : 0)
       );
 
       renderer.render(scene, camera);
@@ -3510,6 +3575,7 @@
       if (cb) cb.checked = darkMode;
       const stage = document.querySelector(".stage-wrapper");
       if (stage) {
+        stage.classList.toggle("dark-mode", darkMode);
         stage.style.boxShadow = darkMode
           ? "0 28px 80px rgba(0,0,0,0.88), 0 0 0 1.5px rgba(37,244,238,0.55), 0 0 36px rgba(254,44,85,0.28)"
           : "0 28px 80px rgba(0,0,0,0.72), 0 0 0 1px rgba(255,255,255,0.12), inset 0 0 0 1px rgba(255,255,255,0.06)";
