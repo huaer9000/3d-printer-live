@@ -688,6 +688,9 @@
         <div class="rule-item ai-tier" onclick="triggerMockGift('beer')">
           <span class="rule-icon">🍺</span> 大啤酒 · 188张霸屏 <span class="rule-tag">至尊AI</span>
         </div>
+        <div class="rule-item ai-tier" style="border-color:rgba(37,244,238,0.55);background:linear-gradient(90deg,rgba(37,244,238,0.22),rgba(123,97,255,0.28));" onclick="triggerMockGift('darkmode')">
+          <span class="rule-icon">🕶️</span> 暗夜墨镜 · 开关灯 <span class="rule-tag" style="background:linear-gradient(135deg,#25f4ee,#7b61ff);color:#fff;">炫彩</span>
+        </div>
       </div>
 
       <!-- 送礼横幅 -->
@@ -704,9 +707,9 @@
         </div>
         <div class="quick-gift-bar">
           <button class="quick-btn" title="送小心心" onclick="triggerMockGift('heart')">💗</button>
-          <button class="quick-btn" title="送鲜花" onclick="triggerMockGift('flower')">🌹</button>
           <button class="quick-btn" title="送棒棒糖(AI二创)" onclick="triggerMockGift('lollipop')">🍭</button>
           <button class="quick-btn" title="送大啤酒(至尊AI)" onclick="triggerMockGift('beer')">🍺</button>
+          <button class="quick-btn" title="送暗夜墨镜(开关灯)" onclick="triggerMockGift('darkmode')">🕶️</button>
         </div>
       </div>
 
@@ -776,6 +779,10 @@
             <span class="g-ico">🍺</span>
             <span><span class="g-name">大啤酒（至尊AI霸屏连打 + 盖红章）</span><span class="g-sub">188抖币 · 演示连打5张 + 金箔边框</span></span>
           </button>
+          <button class="mock-gift-btn span2" style="background:linear-gradient(135deg,rgba(37,244,238,0.18),rgba(123,97,255,0.22));border-color:rgba(37,244,238,0.45);" onclick="triggerMockGift('darkmode')">
+            <span class="g-ico">🕶️</span>
+            <span><span class="g-name">暗夜墨镜（一键开关灯 · 赛博暗夜炫彩模式）</span><span class="g-sub">52抖币 · 熄灭棚灯 + 霓虹激光扫射</span></span>
+          </button>
         </div>
       </div>
 
@@ -821,6 +828,14 @@
         <div class="toggle-row">
           <span>轻快直播间背景 BGM</span>
           <label class="switch"><input type="checkbox" id="toggle-bgm" checked /><span class="slider"></span></label>
+        </div>
+        <div class="toggle-row">
+          <span>赛博暗夜关灯模式</span>
+          <label class="switch"><input type="checkbox" id="toggle-darkmode" /><span class="slider"></span></label>
+        </div>
+        <div class="toggle-row">
+          <span>自动镜头循环运镜</span>
+          <label class="switch"><input type="checkbox" id="toggle-cam-motion" checked /><span class="slider"></span></label>
         </div>
         <div class="toggle-row">
           <span>允许鼠标拖拽旋转 3D 视角</span>
@@ -1328,53 +1343,55 @@
         const out = tctx.createImageData(W, H);
         const dst = out.data;
 
-        const shift = 5;
+        const shift = 4;
         for (let y = 0; y < H; y++) {
           const row = y * W;
           for (let x = 0; x < W; x++) {
             const i = row + x;
             const o = i * 4;
-            const l = Math.min(1, Math.max(0, (luma[i] / 255 - 0.08) * 1.18));
+            // 高对比度 S 曲线压暗暗部、拉高霓虹明暗反差，白纸打印依然锐利清晰
+            const rawL = Math.min(1, Math.max(0, (luma[i] / 255 - 0.14) * 1.32));
+            const l = rawL * rawL * (3 - 2 * rawL);
             let r, g, b;
-            if (l < 0.5) {
-              const t = l * 2;
-              r = 12 + t * 228; g = 6 + t * 28; b = 46 + t * 136;
+            if (l < 0.48) {
+              const t = l / 0.48;
+              r = 6 + t * 218; g = 4 + t * 18; b = 22 + t * 124;
             } else {
-              const t = (l - 0.5) * 2;
-              r = 240 - t * 165; g = 34 + t * 218; b = 182 + t * 73;
+              const t = (l - 0.48) / 0.52;
+              r = 224 - t * 194; g = 22 + t * 230; b = 146 + t * 109;
             }
             const xr = Math.min(W - 1, x + shift);
             const xb = Math.max(0, x - shift);
-            const rCh = luma[row + xr] * 0.35;
-            const bCh = luma[row + xb] * 0.42;
-            const e = edge[i] > 36 ? Math.min(1, (edge[i] - 36) / 85) : 0;
-            const neonMix = (x + y) % 2 === 0 ? 1 : 0.6;
-            dst[o] = Math.min(255, r * 0.78 + rCh + e * 255 * (1 - neonMix * 0.7));
-            dst[o + 1] = Math.min(255, g * 0.82 + e * 245 * neonMix);
-            dst[o + 2] = Math.min(255, b * 0.8 + bCh + e * 255);
+            const rCh = luma[row + xr] * 0.24;
+            const bCh = luma[row + xb] * 0.3;
+            const e = edge[i] > 30 ? Math.min(1, (edge[i] - 30) / 72) : 0;
+            const neonMix = (x + y) % 2 === 0 ? 1 : 0.65;
+            dst[o] = Math.min(255, r * 0.84 + rCh + e * 255 * (1 - neonMix * 0.72));
+            dst[o + 1] = Math.min(255, g * 0.88 + e * 250 * neonMix);
+            dst[o + 2] = Math.min(255, b * 0.86 + bCh + e * 255);
             dst[o + 3] = 255;
           }
         }
         ctx.putImageData(out, 0, 0);
 
         // 故障水平撕裂切片
-        [[62, 12, 11], [174, 8, -14], [278, 10, 9], [332, 6, -8]].forEach(([sy, sh, dx]) => {
+        [[62, 10, 9], [174, 7, -11], [278, 9, 8], [332, 6, -7]].forEach(([sy, sh, dx]) => {
           ctx.drawImage(c, 0, sy, W, sh, dx, sy, W, sh);
-          ctx.fillStyle = dx > 0 ? "rgba(0, 245, 255, 0.25)" : "rgba(255, 30, 120, 0.25)";
+          ctx.fillStyle = dx > 0 ? "rgba(0, 245, 255, 0.28)" : "rgba(255, 30, 120, 0.28)";
           ctx.fillRect(0, sy, W, 2);
         });
 
-        // 暗角与 CRT 扫描线
-        const vig = ctx.createRadialGradient(200, 190, 95, 200, 200, 260);
+        // 深邃暗角与精细 CRT 扫描线
+        const vig = ctx.createRadialGradient(200, 190, 92, 200, 200, 255);
         vig.addColorStop(0, "rgba(0,0,0,0)");
-        vig.addColorStop(1, "rgba(6, 2, 22, 0.62)");
+        vig.addColorStop(1, "rgba(4, 2, 16, 0.78)");
         ctx.fillStyle = vig; ctx.fillRect(0, 0, W, H);
 
-        ctx.fillStyle = "rgba(0, 0, 0, 0.18)";
+        ctx.fillStyle = "rgba(0, 0, 0, 0.22)";
         for (let y = 0; y < H; y += 4) ctx.fillRect(0, y, W, 1.5);
 
         // 霓虹战术角框
-        ctx.strokeStyle = "#00f5ff"; ctx.lineWidth = 3;
+        ctx.strokeStyle = "#00f5ff"; ctx.lineWidth = 3.5;
         ctx.shadowColor = "#00f5ff"; ctx.shadowBlur = 10;
         const b = 16, arm = 34;
         [[b, b, 1, 1], [W - b, b, -1, 1], [b, H - b, 1, -1], [W - b, H - b, -1, -1]].forEach(([x, y, sx, sy]) => {
@@ -1382,33 +1399,70 @@
         });
         ctx.shadowBlur = 0;
 
-        // MediaPipe 478点精准贴合：全息赛博战术目镜 + 脸颊电路纹
+        // MediaPipe 478点精准贴合：黑曜石酷炫赛博墨镜 + 脸颊电路纹
         if (facePose) {
           const ex = facePose.eyeCenter.x * W;
           const ey = facePose.eyeCenter.y * H;
-          const visorW = Math.max(78, facePose.eyeWidth * W * 1.48);
-          const visorH = visorW * 0.34;
+          const gw = Math.max(82, facePose.eyeWidth * W * 1.46);
+          const lh = gw * 0.28;
+          const lw = gw * 0.43;
+          const gap = gw * 0.055;
           ctx.save();
           ctx.translate(ex, ey);
           ctx.rotate(facePose.angle);
-          const vg = ctx.createLinearGradient(-visorW / 2, 0, visorW / 2, 0);
-          vg.addColorStop(0, "rgba(0, 245, 255, 0.72)");
-          vg.addColorStop(0.5, "rgba(254, 44, 85, 0.56)");
-          vg.addColorStop(1, "rgba(0, 245, 255, 0.72)");
-          ctx.fillStyle = vg;
-          ctx.shadowColor = "#00f5ff"; ctx.shadowBlur = 14;
+
+          // 两侧镜腿
+          ctx.strokeStyle = "#0d111d"; ctx.lineWidth = Math.max(3, lh * 0.16); ctx.lineCap = "round";
           ctx.beginPath();
-          ctx.moveTo(-visorW * 0.52, -visorH * 0.42);
-          ctx.lineTo(visorW * 0.52, -visorH * 0.42);
-          ctx.lineTo(visorW * 0.44, visorH * 0.48);
-          ctx.lineTo(visorW * 0.08, visorH * 0.24);
-          ctx.lineTo(-visorW * 0.08, visorH * 0.24);
-          ctx.lineTo(-visorW * 0.44, visorH * 0.48);
-          ctx.closePath();
-          ctx.fill();
-          ctx.strokeStyle = "#e0ffff"; ctx.lineWidth = 2; ctx.stroke();
-          ctx.strokeStyle = "rgba(255, 255, 255, 0.85)"; ctx.lineWidth = 1.4;
-          ctx.beginPath(); ctx.moveTo(-visorW * 0.42, -visorH * 0.06); ctx.lineTo(visorW * 0.42, -visorH * 0.06); ctx.stroke();
+          ctx.moveTo(-gap - lw, -lh * 0.26); ctx.lineTo(-gw * 0.6, -lh * 0.1);
+          ctx.moveTo(gap + lw, -lh * 0.26); ctx.lineTo(gw * 0.6, -lh * 0.1);
+          ctx.stroke();
+
+          // 金属鼻梁
+          ctx.strokeStyle = "#00f5ff"; ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(-gap - 2, -lh * 0.12); ctx.quadraticCurveTo(0, -lh * 0.28, gap + 2, -lh * 0.12);
+          ctx.stroke();
+
+          // 左右黑曜石棱角墨镜片（带霓虹反光斜纹）
+          [-1, 1].forEach((dir) => {
+            ctx.save();
+            ctx.scale(dir, 1);
+            const lg = ctx.createLinearGradient(gap, -lh * 0.5, gap + lw, lh * 0.5);
+            lg.addColorStop(0, "#141928");
+            lg.addColorStop(0.45, "#06080f");
+            lg.addColorStop(1, "#111524");
+            ctx.fillStyle = lg;
+            ctx.shadowColor = "rgba(0, 0, 0, 0.65)"; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3;
+            ctx.beginPath();
+            ctx.moveTo(gap, -lh * 0.36);
+            ctx.lineTo(gap + lw, -lh * 0.48);
+            ctx.lineTo(gap + lw * 0.94, lh * 0.36);
+            ctx.quadraticCurveTo(gap + lw * 0.48, lh * 0.56, gap + lw * 0.08, lh * 0.34);
+            ctx.closePath();
+            ctx.fill();
+            ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+
+            // 镜片斜向青/粉高光反光条
+            ctx.save();
+            ctx.clip();
+            ctx.fillStyle = "rgba(0, 245, 255, 0.28)";
+            ctx.beginPath();
+            ctx.moveTo(gap + lw * 0.16, -lh * 0.6); ctx.lineTo(gap + lw * 0.36, -lh * 0.6);
+            ctx.lineTo(gap + lw * 0.12, lh * 0.7); ctx.lineTo(gap - lw * 0.08, lh * 0.7);
+            ctx.closePath(); ctx.fill();
+            ctx.fillStyle = "rgba(254, 44, 85, 0.22)";
+            ctx.beginPath();
+            ctx.moveTo(gap + lw * 0.46, -lh * 0.6); ctx.lineTo(gap + lw * 0.56, -lh * 0.6);
+            ctx.lineTo(gap + lw * 0.32, lh * 0.7); ctx.lineTo(gap + lw * 0.22, lh * 0.7);
+            ctx.closePath(); ctx.fill();
+            ctx.restore();
+
+            // 细锐霓虹金属镜框描边
+            ctx.strokeStyle = "#00f5ff"; ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.restore();
+          });
           ctx.restore();
 
           // 脸颊霓虹赛博电路纹
@@ -1830,6 +1884,34 @@
         });
       }
 
+      // 直播间开关灯（机械电闸咔哒 + 赛博低频/霓虹启动音）
+      playLightSwitch(isDark) {
+        if (!this.enabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const click = this.ctx.createBufferSource();
+        click.buffer = this.noiseBuffer;
+        const cf = this.ctx.createBiquadFilter();
+        cf.type = "highpass"; cf.frequency.value = 1800;
+        const cg = this.ctx.createGain();
+        cg.gain.setValueAtTime(0.22, now);
+        cg.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+        click.connect(cf); cf.connect(cg); cg.connect(this.ctx.destination);
+        click.start(now); click.stop(now + 0.04);
+
+        const osc = this.ctx.createOscillator();
+        const og = this.ctx.createGain();
+        osc.type = isDark ? "sawtooth" : "triangle";
+        osc.frequency.setValueAtTime(isDark ? 340 : 220, now + 0.02);
+        osc.frequency.exponentialRampToValueAtTime(isDark ? 58 : 740, now + 0.42);
+        const lpf = this.ctx.createBiquadFilter();
+        lpf.type = "lowpass"; lpf.frequency.value = isDark ? 620 : 1800;
+        og.gain.setValueAtTime(0.001, now + 0.02);
+        og.gain.linearRampToValueAtTime(0.11, now + 0.06);
+        og.gain.exponentialRampToValueAtTime(0.001, now + 0.46);
+        osc.connect(lpf); lpf.connect(og); og.connect(this.ctx.destination);
+        osc.start(now + 0.02); osc.stop(now + 0.48);
+      }
+
       // 轻快循环 Lo-Fi / Synth BGM
       startBGM() {
         if (this.bgmTimer) return;
@@ -1980,7 +2062,12 @@
     }
     container.appendChild(renderer.domElement);
 
-    // 灯光系统（影棚三点布光）
+    // 灯光系统（影棚三点布光 + 暗夜赛博炫彩霓虹系统）
+    const dayBgColor = new THREE.Color(0x161210);
+    const nightBgColor = new THREE.Color(0x03040a);
+    let darkMode = false;
+    let darkBlend = 0;
+
     const hemiLight = new THREE.HemisphereLight(0xfff6e8, 0x26212e, 0.85);
     scene.add(hemiLight);
 
@@ -2001,6 +2088,21 @@
     const rimLight = new THREE.DirectionalLight(0x74d4ff, 0.45);
     rimLight.position.set(-5, 6, -4);
     scene.add(rimLight);
+
+    // 暗夜模式专属：顶置舞台聚光灯 + 左右流动青/粉赛博霓虹灯
+    const darkSpotLight = new THREE.SpotLight(0xd8f3ff, 0.0, 22, Math.PI / 5.2, 0.65, 1.2);
+    darkSpotLight.position.set(0, 9.5, 0.4);
+    darkSpotLight.target.position.set(0, 0.1, 0.2);
+    scene.add(darkSpotLight);
+    scene.add(darkSpotLight.target);
+
+    const neonLightCyan = new THREE.PointLight(0x00f5ff, 0.0, 11, 1.4);
+    neonLightCyan.position.set(-3.2, 2.4, 0.5);
+    scene.add(neonLightCyan);
+
+    const neonLightMagenta = new THREE.PointLight(0xfe2c55, 0.0, 11, 1.4);
+    neonLightMagenta.position.set(3.2, 2.4, -0.5);
+    scene.add(neonLightMagenta);
 
     // 生成精致胡桃木桌面纹理
     function createWalnutTexture() {
@@ -2059,13 +2161,23 @@
     platen.castShadow = true;
     machineGroup.add(platen);
 
-    // 左右阳极氧化铝导轨 + 金属光轴
+    // 左右阳极氧化铝导轨 + 赛博导轨灯带 + 金属光轴
+    const railLedMat = new THREE.MeshStandardMaterial({
+      color: 0x00f5ff,
+      emissive: 0x00f5ff,
+      emissiveIntensity: 0.12,
+      roughness: 0.2
+    });
     [-1.68, 1.68].forEach((x) => {
       const railBase = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 8.9), matAnodizedBlack);
       railBase.position.set(x, 0.18, 0.3);
       railBase.castShadow = true;
       railBase.receiveShadow = true;
       machineGroup.add(railBase);
+
+      const railGlow = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 8.5), railLedMat);
+      railGlow.position.set(x + (x < 0 ? -0.12 : 0.12), 0.24, 0.3);
+      machineGroup.add(railGlow);
 
       const steelRod = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 8.7, 20), matBrushedAlum);
       steelRod.rotation.x = Math.PI / 2;
@@ -2357,38 +2469,46 @@
       card.height = 760;
       const ctx = card.getContext("2d");
       const styleInfo = AI_STYLES[item.styleKey];
+      const isCyber = item.styleKey === "cyberpunk";
 
-      // 卡片外框（大啤酒带金箔边）
-      ctx.fillStyle = item.isVip ? "#fff9eb" : "#ffffff";
-      ctx.strokeStyle = item.isVip ? "#d9a441" : "#dcd4c6";
-      ctx.lineWidth = item.isVip ? 10 : 4;
+      // 卡片外框（赛博风专属深黑曜石卡片，在白纸上对比度拉满；大啤酒带金箔边）
+      ctx.fillStyle = isCyber ? "#090d1a" : (item.isVip ? "#fff9eb" : "#ffffff");
+      ctx.strokeStyle = isCyber ? "#00f5ff" : (item.isVip ? "#d9a441" : "#dcd4c6");
+      ctx.lineWidth = isCyber ? 8 : (item.isVip ? 10 : 4);
       ctx.beginPath();
       ctx.roundRect(112, 24, 800, 710, 26);
       ctx.fill();
       ctx.stroke();
+      if (isCyber) {
+        ctx.strokeStyle = "rgba(254, 44, 85, 0.72)";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(124, 36, 776, 686, 20);
+        ctx.stroke();
+      }
 
       // 顶部 AI 风格标签条
-      ctx.fillStyle = item.isVip ? "#b3001b" : "#181c26";
+      ctx.fillStyle = isCyber ? "#141b30" : (item.isVip ? "#b3001b" : "#181c26");
       ctx.beginPath();
       ctx.roundRect(148, 50, 728, 58, 12);
       ctx.fill();
 
-      ctx.fillStyle = item.isVip ? "#ffd166" : "#25f4ee";
+      ctx.fillStyle = isCyber ? "#00f5ff" : (item.isVip ? "#ffd166" : "#25f4ee");
       ctx.font = "bold 26px monospace";
       ctx.textAlign = "left";
       ctx.fillText(`✨ AI REMIX · ${styleInfo.name}`, 174, 88);
 
-      ctx.fillStyle = "rgba(255,255,255,0.85)";
+      ctx.fillStyle = isCyber ? "#fe2c55" : "rgba(255,255,255,0.85)";
       ctx.font = "bold 22px sans-serif";
       ctx.textAlign = "right";
       ctx.fillText(item.copyTag || "VIP LIMITED", 852, 87);
 
       // 主画作（460x460 高清风格化成品 + 精致画廊阴影）
       ctx.save();
-      ctx.shadowColor = "rgba(0,0,0,0.22)";
-      ctx.shadowBlur = 18;
-      ctx.shadowOffsetY = 6;
-      ctx.fillStyle = "#111";
+      ctx.shadowColor = isCyber ? "rgba(0, 245, 255, 0.45)" : "rgba(0,0,0,0.22)";
+      ctx.shadowBlur = isCyber ? 24 : 18;
+      ctx.shadowOffsetY = isCyber ? 0 : 6;
+      ctx.fillStyle = "#05070e";
       ctx.beginPath(); ctx.roundRect(282, 126, 460, 460, 16); ctx.fill();
       ctx.restore();
 
@@ -2398,6 +2518,11 @@
       ctx.clip();
       ctx.drawImage(item.stylizedCanvas, 282, 126, 460, 460);
       ctx.restore();
+      if (isCyber) {
+        ctx.strokeStyle = "#00f5ff";
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.roundRect(282, 126, 460, 460, 16); ctx.stroke();
+      }
 
       // 左上角贴一个小圆原头像做对比（凸显 AI 二创！）
       ctx.save();
@@ -2406,22 +2531,22 @@
       ctx.clip();
       ctx.drawImage(item.origCanvas, 164, 154, 104, 104);
       ctx.restore();
-      ctx.strokeStyle = "#fff";
+      ctx.strokeStyle = isCyber ? "#00f5ff" : "#fff";
       ctx.lineWidth = 5;
       ctx.beginPath(); ctx.arc(216, 206, 52, 0, Math.PI * 2); ctx.stroke();
 
-      ctx.fillStyle = "#444";
+      ctx.fillStyle = isCyber ? "#9beeff" : "#444";
       ctx.font = "bold 18px sans-serif";
       ctx.textAlign = "center";
       ctx.fillText("原头像", 216, 282);
 
       // 底部用户大标题与风格文案
-      ctx.fillStyle = "#1a1714";
+      ctx.fillStyle = isCyber ? "#ffffff" : "#1a1714";
       ctx.font = "900 44px 'PingFang SC', sans-serif";
       ctx.textAlign = "center";
       ctx.fillText(item.user.name, PAPER_W / 2, 634);
 
-      ctx.fillStyle = "#8a5a2b";
+      ctx.fillStyle = isCyber ? "#25f4ee" : "#8a5a2b";
       ctx.font = "bold 24px 'PingFang SC', sans-serif";
       ctx.fillText(`${styleInfo.tagline}  |  ${item.giftLabel}`, PAPER_W / 2, 684);
 
@@ -2538,7 +2663,20 @@
       const origCanvas = await loadRealAvatar(user);
       const origUrl = origCanvas.toDataURL("image/jpeg", 0.85);
 
-      if (type === "follow") {
+      if (type === "darkmode") {
+        setDarkMode(!darkMode);
+        stats.coins += 52;
+        stats.likes += 120;
+        const modeLabel = darkMode ? "关灯！进入赛博暗夜炫彩模式 🌌" : "开灯！恢复影棚明亮模式 ☀️";
+        addChatMessage(user.name, `送出 暗夜墨镜 ×1 · ${modeLabel}`);
+        showGiftBanner(user, `送出 暗夜墨镜 · ${darkMode ? "炫彩关灯" : "恢复开灯"}`, origUrl);
+        tts.enqueue(
+          darkMode
+            ? `感谢${user.name}送出的暗夜墨镜！直播间关灯，开启赛博暗夜炫彩模式！`
+            : `感谢${user.name}送出的暗夜墨镜！直播间灯光重新亮起！`,
+          true
+        );
+      } else if (type === "follow") {
         addChatMessage(user.name, "关注了主播 ❤️");
         tts.enqueue(`感谢${user.name}的关注`);
         enqueueSmallItem({ user, origCanvas, giftLabel: "关注了主播" });
@@ -2751,24 +2889,75 @@
         }
       }
 
-      // 4. 相机平滑轨道 + 盖章微震
+      // 3.5 暗夜赛博炫彩灯光平滑过渡
+      const targetDark = darkMode ? 1 : 0;
+      darkBlend += (targetDark - darkBlend) * Math.min(1, dt * 4.5);
+      scene.background.lerpColors(dayBgColor, nightBgColor, darkBlend);
+      hemiLight.intensity = 0.85 * (1 - darkBlend) + 0.14 * darkBlend;
+      keyLight.intensity = 1.35 * (1 - darkBlend) + 0.16 * darkBlend;
+      rimLight.intensity = 0.45 * (1 - darkBlend) + 0.25 * darkBlend;
+      darkSpotLight.intensity = 2.55 * darkBlend;
+      neonLightCyan.intensity = darkBlend * (2.6 + Math.sin(elapsed * 2.6) * 0.55);
+      neonLightMagenta.intensity = darkBlend * (2.5 + Math.cos(elapsed * 2.1) * 0.55);
+      neonLightCyan.position.z = Math.sin(elapsed * 1.1) * 2.8;
+      neonLightMagenta.position.z = Math.cos(elapsed * 0.95) * 2.8;
+
+      if (darkBlend > 0.02) {
+        const hue = (elapsed * 0.12) % 1;
+        railLedMat.color.setHSL(hue, 1.0, 0.55);
+        railLedMat.emissive.setHSL(hue, 1.0, 0.55);
+        railLedMat.emissiveIntensity = 0.12 + darkBlend * (2.2 + Math.sin(elapsed * 4.2) * 0.6);
+        if (!currentJob) {
+          ledMat.color.setHSL((hue + 0.5) % 1, 1.0, 0.55);
+          ledMat.emissive.setHSL((hue + 0.5) % 1, 1.0, 0.55);
+          ledMat.emissiveIntensity = 1.8 + darkBlend * (1.8 + Math.sin(elapsed * 5) * 0.6);
+        } else {
+          headLight.intensity *= (1 + darkBlend * 1.25);
+        }
+      } else {
+        railLedMat.emissiveIntensity = 0.12;
+      }
+
+      // 4. 相机平滑循环运镜（左右 + 上下柔和循环）+ 盖章微震
       cameraShake *= Math.max(0, 1 - dt * 12);
       const shakeX = (Math.random() - 0.5) * cameraShake;
       const shakeY = (Math.random() - 0.5) * cameraShake;
 
-      const baseR = 12.6;
-      const desiredX = Math.sin(targetCamAngle.yaw) * 4.5 + 0.3 + shakeX;
-      const desiredY = 11.2 + targetCamAngle.pitch * 4.0 + shakeY;
-      const desiredZ = Math.cos(targetCamAngle.yaw) * 5.6;
+      const camMotionEl = document.getElementById("toggle-cam-motion");
+      const autoMotion = camMotionEl && camMotionEl.checked;
+      const autoYaw = autoMotion ? Math.sin(elapsed * 0.42) * 0.28 : 0;
+      const autoPitch = autoMotion ? Math.sin(elapsed * 0.27) * 0.13 : 0;
+      const autoZ = autoMotion ? Math.cos(elapsed * 0.34) * 0.32 : 0;
+
+      const effYaw = Math.max(-0.55, Math.min(0.55, targetCamAngle.yaw + autoYaw));
+      const effPitch = Math.max(-0.35, Math.min(0.35, targetCamAngle.pitch + autoPitch));
+
+      const desiredX = Math.sin(effYaw) * 4.5 + 0.3 + shakeX;
+      const desiredY = 11.2 + effPitch * 4.0 + shakeY;
+      const desiredZ = Math.cos(effYaw) * 5.6 + autoZ;
 
       camera.position.x += (desiredX - camera.position.x) * Math.min(1, dt * 6);
       camera.position.y += (desiredY - camera.position.y) * Math.min(1, dt * 6);
       camera.position.z += (desiredZ - camera.position.z) * Math.min(1, dt * 6);
-      camera.lookAt(0, 0.2, 0.35);
+      camera.lookAt(autoMotion ? Math.sin(elapsed * 0.42) * 0.22 : 0, 0.2, 0.35);
 
       renderer.render(scene, camera);
     }
     animate();
+
+    // 切换暗夜赛博模式（同步音效、UI 开关与边框霓虹光晕）
+    function setDarkMode(enabled) {
+      darkMode = !!enabled;
+      const cb = document.getElementById("toggle-darkmode");
+      if (cb) cb.checked = darkMode;
+      const stage = document.querySelector(".stage-wrapper");
+      if (stage) {
+        stage.style.boxShadow = darkMode
+          ? "0 28px 80px rgba(0,0,0,0.88), 0 0 0 1.5px rgba(37,244,238,0.55), 0 0 36px rgba(254,44,85,0.28)"
+          : "0 28px 80px rgba(0,0,0,0.72), 0 0 0 1px rgba(255,255,255,0.12), inset 0 0 0 1px rgba(255,255,255,0.06)";
+      }
+      sound.playLightSwitch(darkMode);
+    }
 
     // 响应窗口缩放
     window.addEventListener("resize", () => {
@@ -2799,10 +2988,11 @@
         if (!demoStarted || !document.getElementById("toggle-auto").checked) return;
         if (printQueue.length > 4) return;
         const r = Math.random();
-        if (r < 0.28) triggerMockGift("follow");
-        else if (r < 0.56) triggerMockGift("heart");
-        else if (r < 0.74) triggerMockGift("flower");
-        else if (r < 0.94) triggerMockGift("lollipop");
+        if (r < 0.26) triggerMockGift("follow");
+        else if (r < 0.52) triggerMockGift("heart");
+        else if (r < 0.68) triggerMockGift("flower");
+        else if (r < 0.88) triggerMockGift("lollipop");
+        else if (r < 0.94) triggerMockGift("darkmode");
         else triggerMockGift("beer");
       }, 4600);
     }
@@ -2825,6 +3015,9 @@
     });
     document.getElementById("toggle-bgm").addEventListener("change", (e) => {
       sound.bgmEnabled = e.target.checked;
+    });
+    document.getElementById("toggle-darkmode").addEventListener("change", (e) => {
+      setDarkMode(e.target.checked);
     });
     document.getElementById("toggle-tts").addEventListener("change", (e) => {
       tts.enabled = e.target.checked;
