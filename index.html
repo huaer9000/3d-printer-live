@@ -2926,20 +2926,24 @@
       const camMotionEl = document.getElementById("toggle-cam-motion");
       const autoMotion = camMotionEl && camMotionEl.checked;
       const autoYaw = autoMotion ? Math.sin(elapsed * 0.42) * 0.28 : 0;
-      const autoPitch = autoMotion ? Math.sin(elapsed * 0.27) * 0.13 : 0;
-      const autoZ = autoMotion ? Math.cos(elapsed * 0.34) * 0.32 : 0;
+      const autoPitch = autoMotion ? Math.sin(elapsed * 0.27) * 0.16 : 0;
+      const autoZoom = autoMotion ? 1 + Math.sin(elapsed * 0.31) * 0.16 : 1;
 
       const effYaw = Math.max(-0.55, Math.min(0.55, targetCamAngle.yaw + autoYaw));
       const effPitch = Math.max(-0.35, Math.min(0.35, targetCamAngle.pitch + autoPitch));
 
-      const desiredX = Math.sin(effYaw) * 4.5 + 0.3 + shakeX;
-      const desiredY = 11.2 + effPitch * 4.0 + shakeY;
-      const desiredZ = Math.cos(effYaw) * 5.6 + autoZ;
+      const desiredX = (Math.sin(effYaw) * 4.5 + 0.3) * autoZoom + shakeX;
+      const desiredY = (11.2 + effPitch * 4.0) * autoZoom + shakeY;
+      const desiredZ = (Math.cos(effYaw) * 5.6) * autoZoom;
 
       camera.position.x += (desiredX - camera.position.x) * Math.min(1, dt * 6);
       camera.position.y += (desiredY - camera.position.y) * Math.min(1, dt * 6);
       camera.position.z += (desiredZ - camera.position.z) * Math.min(1, dt * 6);
-      camera.lookAt(autoMotion ? Math.sin(elapsed * 0.42) * 0.22 : 0, 0.2, 0.35);
+      camera.lookAt(
+        autoMotion ? Math.sin(elapsed * 0.42) * 0.22 : 0,
+        0.2,
+        0.35 + (autoMotion ? Math.sin(elapsed * 0.27) * 0.35 : 0)
+      );
 
       renderer.render(scene, camera);
     }
