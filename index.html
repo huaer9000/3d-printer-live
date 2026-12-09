@@ -2058,9 +2058,36 @@
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     if (renderer.toneMapping !== undefined) {
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.08;
+      renderer.toneMappingExposure = 1.12;
     }
     container.appendChild(renderer.domElement);
+
+    // 程序化影棚柔光箱 PBR 环境反射贴图（让拉丝铝、镀铬光轴、黄铜件呈现真实金属高光）
+    if (typeof THREE.PMREMGenerator === "function") {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const envScene = new THREE.Scene();
+      envScene.background = new THREE.Color(0x161922);
+      const softboxTop = new THREE.Mesh(
+        new THREE.PlaneGeometry(14, 14),
+        new THREE.MeshBasicMaterial({ color: 0xfff8ee, side: THREE.DoubleSide })
+      );
+      softboxTop.position.set(0, 8, 0); softboxTop.rotation.x = Math.PI / 2;
+      envScene.add(softboxTop);
+      const softboxCyan = new THREE.Mesh(
+        new THREE.PlaneGeometry(10, 6),
+        new THREE.MeshBasicMaterial({ color: 0x4ae8ff, side: THREE.DoubleSide })
+      );
+      softboxCyan.position.set(-8, 3, 2); softboxCyan.rotation.y = Math.PI / 2;
+      envScene.add(softboxCyan);
+      const softboxWarm = new THREE.Mesh(
+        new THREE.PlaneGeometry(10, 6),
+        new THREE.MeshBasicMaterial({ color: 0xffcfa0, side: THREE.DoubleSide })
+      );
+      softboxWarm.position.set(8, 4, -2); softboxWarm.rotation.y = -Math.PI / 2;
+      envScene.add(softboxWarm);
+      scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+      pmrem.dispose();
+    }
 
     // 灯光系统（影棚三点布光 + 暗夜赛博炫彩霓虹系统）
     const dayBgColor = new THREE.Color(0x161210);
@@ -2142,92 +2169,256 @@
     desk.receiveShadow = true;
     scene.add(desk);
 
-    // 金属材质库
-    const matAnodizedBlack = new THREE.MeshStandardMaterial({ color: 0x1d2026, roughness: 0.35, metalness: 0.72 });
-    const matBrushedAlum = new THREE.MeshStandardMaterial({ color: 0xcfd6df, roughness: 0.26, metalness: 0.88 });
-    const matBrass = new THREE.MeshStandardMaterial({ color: 0xd9a441, roughness: 0.28, metalness: 0.9 });
-    const matRubber = new THREE.MeshStandardMaterial({ color: 0x151619, roughness: 0.85, metalness: 0.05 });
-    const matWalnutHandle = new THREE.MeshStandardMaterial({ color: 0x4b2a17, roughness: 0.45, metalness: 0.1 });
+    // 程序化工业纹理：拉丝铝纹理 + 纸卷侧面同心螺旋纹理 + 精密毫米刻度尺
+    function createBrushedMetalTex() {
+      const c = document.createElement("canvas");
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#c8d0da"; ctx.fillRect(0, 0, 256, 256);
+      for (let y = 0; y < 256; y++) {
+        const v = 185 + Math.floor(Math.random() * 48);
+        ctx.fillStyle = `rgb(${v},${v + 4},${v + 9})`;
+        ctx.fillRect(0, y, 256, 1);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function createPaperCoreTex() {
+      const c = document.createElement("canvas");
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#f2ede2"; ctx.fillRect(0, 0, 256, 256);
+      for (let r = 124; r > 36; r -= 4) {
+        ctx.strokeStyle = r % 8 === 0 ? "rgba(155,140,120,0.45)" : "rgba(215,205,190,0.55)";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.arc(128, 128, r, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.fillStyle = "#7d5a3b";
+      ctx.beginPath(); ctx.arc(128, 128, 34, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#242730";
+      ctx.beginPath(); ctx.arc(128, 128, 22, 0, Math.PI * 2); ctx.fill();
+      return new THREE.CanvasTexture(c);
+    }
+
+    function createRulerScaleTex() {
+      const c = document.createElement("canvas");
+      c.width = 1024; c.height = 64;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#1a1d24"; ctx.fillRect(0, 0, 1024, 64);
+      ctx.fillStyle = "rgba(217, 164, 65, 0.85)";
+      for (let x = 24; x < 1000; x += 12) {
+        const major = (x - 24) % 60 === 0;
+        ctx.fillRect(x, 0, major ? 2.5 : 1.2, major ? 28 : 14);
+      }
+      ctx.fillStyle = "rgba(255,255,255,0.65)";
+      ctx.font = "bold 18px monospace";
+      ctx.fillText("AI PLOTTER PRO · CNC-X1 SERIES · 4800 DPI", 28, 52);
+      return new THREE.CanvasTexture(c);
+    }
+
+    // 精密 PBR 工业材质库
+    const brushedTex = createBrushedMetalTex();
+    const matAnodizedBlack = new THREE.MeshStandardMaterial({ color: 0x181b22, roughness: 0.3, metalness: 0.78, envMapIntensity: 1.15 });
+    const matGunmetal = new THREE.MeshStandardMaterial({ color: 0x2c323e, roughness: 0.34, metalness: 0.82, envMapIntensity: 1.2 });
+    const matBrushedAlum = new THREE.MeshStandardMaterial({ map: brushedTex, color: 0xdce3ec, roughness: 0.24, metalness: 0.92, envMapIntensity: 1.35 });
+    const matChrome = new THREE.MeshStandardMaterial({ color: 0xf0f4f8, roughness: 0.1, metalness: 0.98, envMapIntensity: 1.6 });
+    const matBrass = new THREE.MeshStandardMaterial({ color: 0xe0ac48, roughness: 0.22, metalness: 0.94, envMapIntensity: 1.45 });
+    const matRubber = new THREE.MeshStandardMaterial({ color: 0x141518, roughness: 0.88, metalness: 0.04 });
+    const matWalnutHandle = new THREE.MeshStandardMaterial({ color: 0x4f2c18, roughness: 0.42, metalness: 0.08 });
 
     // 打印机主框架容器（轻微斜摆更有直播间实拍感）
     const machineGroup = new THREE.Group();
     machineGroup.rotation.y = 0.08;
     scene.add(machineGroup);
 
-    // 1. 底部黑色阳极氧化打印托盘底板
-    const platen = new THREE.Mesh(new THREE.BoxGeometry(3.55, 0.1, 8.8), matAnodizedBlack);
-    platen.position.set(0, 0.05, 0.3);
-    platen.receiveShadow = true;
-    platen.castShadow = true;
+    // 1. 分层 CNC 阳极氧化底座 + 四角减震橡胶脚垫 + 黄铜装饰嵌条
+    const subChassis = new THREE.Mesh(new THREE.BoxGeometry(3.72, 0.07, 9.05), matGunmetal);
+    subChassis.position.set(0, 0.065, 0.3);
+    subChassis.receiveShadow = true; subChassis.castShadow = true;
+    machineGroup.add(subChassis);
+
+    const platen = new THREE.Mesh(new THREE.BoxGeometry(3.48, 0.06, 8.75), matAnodizedBlack);
+    platen.position.set(0, 0.11, 0.3);
+    platen.receiveShadow = true; platen.castShadow = true;
     machineGroup.add(platen);
 
-    // 左右阳极氧化铝导轨 + 赛博导轨灯带 + 金属光轴
+    // 四角 CNC 减震脚垫（橡胶底 + 拉丝铝环）
+    [[-1.62, -3.95], [1.62, -3.95], [-1.62, 4.55], [1.62, 4.55]].forEach(([fx, fz]) => {
+      const footRub = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 0.04, 24), matRubber);
+      footRub.position.set(fx, 0.01, fz);
+      machineGroup.add(footRub);
+      const footCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.15, 0.04, 24), matBrushedAlum);
+      footCollar.position.set(fx, 0.035, fz);
+      machineGroup.add(footCollar);
+    });
+
+    // 前置精密刻度铭牌条
+    const rulerBar = new THREE.Mesh(
+      new THREE.BoxGeometry(3.16, 0.04, 0.22),
+      new THREE.MeshStandardMaterial({ map: createRulerScaleTex(), roughness: 0.32, metalness: 0.5 })
+    );
+    rulerBar.position.set(0, 0.145, 4.66);
+    machineGroup.add(rulerBar);
+
+    // 左右 CNC 精密直线导轨 + 赛博灯带 + 镀铬双光轴 + 轴承座
     const railLedMat = new THREE.MeshStandardMaterial({
       color: 0x00f5ff,
       emissive: 0x00f5ff,
       emissiveIntensity: 0.12,
       roughness: 0.2
     });
-    [-1.68, 1.68].forEach((x) => {
-      const railBase = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 8.9), matAnodizedBlack);
-      railBase.position.set(x, 0.18, 0.3);
-      railBase.castShadow = true;
-      railBase.receiveShadow = true;
+    [-1.7, 1.7].forEach((x) => {
+      const railBase = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.24, 9.0), matAnodizedBlack);
+      railBase.position.set(x, 0.2, 0.3);
+      railBase.castShadow = true; railBase.receiveShadow = true;
       machineGroup.add(railBase);
 
-      const railGlow = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 8.5), railLedMat);
-      railGlow.position.set(x + (x < 0 ? -0.12 : 0.12), 0.24, 0.3);
+      // 导轨顶面拉丝铝盖板
+      const railCapTop = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.025, 8.85), matBrushedAlum);
+      railCapTop.position.set(x, 0.325, 0.3);
+      machineGroup.add(railCapTop);
+
+      // 侧翼黄铜细嵌条
+      const brassTrim = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.03, 8.6), matBrass);
+      brassTrim.position.set(x + (x < 0 ? -0.145 : 0.145), 0.16, 0.3);
+      machineGroup.add(brassTrim);
+
+      const railGlow = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 8.6), railLedMat);
+      railGlow.position.set(x + (x < 0 ? -0.145 : 0.145), 0.25, 0.3);
       machineGroup.add(railGlow);
 
-      const steelRod = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 8.7, 20), matBrushedAlum);
+      const steelRod = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 8.75, 24), matChrome);
       steelRod.rotation.x = Math.PI / 2;
-      steelRod.position.set(x, 0.34, 0.3);
+      steelRod.position.set(x, 0.39, 0.3);
       steelRod.castShadow = true;
       machineGroup.add(steelRod);
 
-      // 四角黄铜固定螺丝与端盖
-      [-4.1, 4.7].forEach((z) => {
-        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.38, 0.28), matAnodizedBlack);
-        cap.position.set(x, 0.22, z);
+      // 四角 CNC 轴承枕座 + 黄铜内六角螺丝
+      [-4.12, 4.72].forEach((z) => {
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.42, 0.32), matGunmetal);
+        cap.position.set(x, 0.26, z);
         cap.castShadow = true;
         machineGroup.add(cap);
 
-        const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.06, 12), matBrass);
-        bolt.position.set(x, 0.42, z);
-        machineGroup.add(bolt);
+        const capTop = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.04, 0.28), matBrushedAlum);
+        capTop.position.set(x, 0.48, z);
+        machineGroup.add(capTop);
+
+        [-0.08, 0.08].forEach((ox) => {
+          const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.045, 6), matBrass);
+          bolt.position.set(x + ox, 0.51, z);
+          machineGroup.add(bolt);
+        });
       });
     });
 
-    // 2. 顶部大卷纸轴与纸卷
+    // 右前角倾斜式 CNC OLED 状态控制台（实时显示打印状态/队列/墨量）
+    const oledCanvas = document.createElement("canvas");
+    oledCanvas.width = 256; oledCanvas.height = 128;
+    const oledCtx = oledCanvas.getContext("2d");
+    const oledTex = new THREE.CanvasTexture(oledCanvas);
+
+    function updateOLEDDisplay(statusText = "STANDBY", qCount = 0, isPrinting = false) {
+      oledCtx.fillStyle = "#050a14";
+      oledCtx.fillRect(0, 0, 256, 128);
+      oledCtx.strokeStyle = isPrinting ? "#00f5ff" : "#334155";
+      oledCtx.lineWidth = 4; oledCtx.strokeRect(4, 4, 248, 120);
+      oledCtx.fillStyle = "#25f4ee";
+      oledCtx.font = "bold 20px monospace";
+      oledCtx.fillText("AI PLOTTER PRO", 16, 30);
+      oledCtx.fillStyle = isPrinting ? "#ffd166" : "#94a3b8";
+      oledCtx.font = "bold 24px monospace";
+      oledCtx.fillText(statusText, 16, 66);
+      oledCtx.fillStyle = "#e2e8f0";
+      oledCtx.font = "bold 18px monospace";
+      oledCtx.fillText(`Q:${qCount}  4800DPI`, 16, 98);
+      ["#00e5ff", "#ff2a85", "#ffd166", "#94a3b8"].forEach((col, i) => {
+        oledCtx.fillStyle = col;
+        oledCtx.fillRect(182 + i * 15, 76, 10, 34);
+      });
+      oledTex.needsUpdate = true;
+    }
+    updateOLEDDisplay("READY", 0, false);
+
+    const consolePod = new THREE.Group();
+    consolePod.position.set(2.16, 0.24, 3.85);
+    machineGroup.add(consolePod);
+    const podBody = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.34, 1.15), matAnodizedBlack);
+    podBody.castShadow = true; podBody.receiveShadow = true;
+    consolePod.add(podBody);
+    const podScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.54, 0.32),
+      new THREE.MeshBasicMaterial({ map: oledTex })
+    );
+    podScreen.rotation.x = -Math.PI / 2 + 0.32;
+    podScreen.rotation.z = -Math.PI / 2;
+    podScreen.position.set(0.02, 0.18, -0.18);
+    consolePod.add(podScreen);
+    const knobBase = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.08, 24), matBrushedAlum);
+    knobBase.position.set(0, 0.21, 0.32);
+    consolePod.add(knobBase);
+    const knobRing = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.015, 10, 24), railLedMat);
+    knobRing.rotation.x = Math.PI / 2;
+    knobRing.position.set(0, 0.18, 0.32);
+    consolePod.add(knobRing);
+
+    // 2. 顶部 CNC 卷纸支架 + 螺旋端面大纸卷 + 镀铬张力压纸杆
     const rollGroup = new THREE.Group();
-    rollGroup.position.set(0, 0.56, -4.15);
+    rollGroup.position.set(0, 0.62, -4.15);
     machineGroup.add(rollGroup);
 
-    const paperRollMesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.46, 0.46, 3.06, 36),
-      new THREE.MeshStandardMaterial({ color: 0xf8f5ee, roughness: 0.85, metalness: 0.02 })
-    );
+    const paperCoreTex = createPaperCoreTex();
+    const paperRollMats = [
+      new THREE.MeshStandardMaterial({ color: 0xf8f5ee, roughness: 0.84, metalness: 0.02 }),
+      new THREE.MeshStandardMaterial({ map: paperCoreTex, roughness: 0.78 }),
+      new THREE.MeshStandardMaterial({ map: paperCoreTex, roughness: 0.78 })
+    ];
+    const paperRollMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 3.04, 40), paperRollMats);
     paperRollMesh.rotation.z = Math.PI / 2;
     paperRollMesh.castShadow = true;
     rollGroup.add(paperRollMesh);
 
-    const rollSpindle = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 3.6, 20), matBrushedAlum);
+    const rollSpindle = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 3.66, 24), matChrome);
     rollSpindle.rotation.z = Math.PI / 2;
     rollGroup.add(rollSpindle);
 
     [-1.56, 1.56].forEach((x) => {
-      const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.05, 32), matAnodizedBlack);
+      const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.51, 0.51, 0.045, 36), matGunmetal);
       flange.rotation.z = Math.PI / 2;
       flange.position.x = x;
       rollGroup.add(flange);
+
+      const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.68, 0.38), matAnodizedBlack);
+      bracket.position.set(x + (x < 0 ? -0.14 : 0.14), -0.24, 0);
+      bracket.castShadow = true;
+      rollGroup.add(bracket);
     });
 
-    // 底部走纸橡胶压纸滚轴
-    const bottomRoller = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 3.3, 20), matRubber);
-    bottomRoller.rotation.z = Math.PI / 2;
-    bottomRoller.position.set(0, 0.22, 4.45);
-    bottomRoller.castShadow = true;
+    // 纸卷出口镀铬张力压纸杆
+    const tensionBar = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 3.32, 20), matChrome);
+    tensionBar.rotation.z = Math.PI / 2;
+    tensionBar.position.set(0, 0.22, -3.52);
+    machineGroup.add(tensionBar);
+
+    // 底部走纸橡胶压纸滚轴（带黄铜压纸轮环）
+    const bottomRoller = new THREE.Group();
+    bottomRoller.position.set(0, 0.24, 4.42);
     machineGroup.add(bottomRoller);
+    const rollerShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 3.42, 20), matChrome);
+    rollerShaft.rotation.z = Math.PI / 2;
+    bottomRoller.add(rollerShaft);
+    const rollerRubber = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 3.06, 24), matRubber);
+    rollerRubber.rotation.z = Math.PI / 2;
+    rollerRubber.castShadow = true;
+    bottomRoller.add(rollerRubber);
+    [-1.15, -0.4, 0.4, 1.15].forEach((rx) => {
+      const pinchRing = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.12, 20), matBrass);
+      pinchRing.rotation.z = Math.PI / 2;
+      pinchRing.position.x = rx;
+      bottomRoller.add(pinchRing);
+    });
 
     // 3. 动态连续卷纸 Canvas 纹理（1024 x 2816，高清晰度）
     const PAPER_W = 1024;
@@ -2270,21 +2461,30 @@
     paperSheet.receiveShadow = true;
     machineGroup.add(paperSheet);
 
-    // 4. 龙门横梁（固定在打印线 z = -1.65，卷纸从下方持续向 +Z 走纸）
+    // 4. 精密 CNC 龙门横梁（双直线导轨 + GT2 同步皮带 + NEMA-17 步进电机 + 动态柔性排线）
     const PRINT_LINE_Z = -1.65;
     const gantryGroup = new THREE.Group();
-    gantryGroup.position.set(0, 0.42, PRINT_LINE_Z);
+    gantryGroup.position.set(0, 0.46, PRINT_LINE_Z);
     machineGroup.add(gantryGroup);
 
-    // 双铝型材横梁
-    const beamTop = new THREE.Mesh(new THREE.BoxGeometry(3.75, 0.14, 0.14), matBrushedAlum);
-    beamTop.position.set(0, 0.14, 0);
+    // 主 CNC 铝型材横梁 + 双镀铬直线滑杆
+    const beamTop = new THREE.Mesh(new THREE.BoxGeometry(3.84, 0.15, 0.18), matBrushedAlum);
+    beamTop.position.set(0, 0.18, -0.02);
     beamTop.castShadow = true;
     gantryGroup.add(beamTop);
 
-    const beamFront = new THREE.Mesh(new THREE.BoxGeometry(3.75, 0.08, 0.06), matAnodizedBlack);
-    beamFront.position.set(0, 0.02, 0.08);
+    const beamFront = new THREE.Mesh(new THREE.BoxGeometry(3.84, 0.09, 0.08), matAnodizedBlack);
+    beamFront.position.set(0, 0.03, 0.08);
     gantryGroup.add(beamFront);
+
+    const gantryRod = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 3.46, 20), matChrome);
+    gantryRod.rotation.z = Math.PI / 2;
+    gantryRod.position.set(0, 0.08, 0.1);
+    gantryGroup.add(gantryRod);
+
+    const timingBelt = new THREE.Mesh(new THREE.BoxGeometry(3.38, 0.022, 0.035), matRubber);
+    timingBelt.position.set(0, 0.28, 0.02);
+    gantryGroup.add(timingBelt);
 
     // 发光 RGB 状态灯带（随 AI 风格变色）
     const ledMat = new THREE.MeshStandardMaterial({
@@ -2293,74 +2493,164 @@
       emissiveIntensity: 1.8,
       roughness: 0.2
     });
-    const ledStrip = new THREE.Mesh(new THREE.BoxGeometry(3.12, 0.028, 0.03), ledMat);
-    ledStrip.position.set(0, 0.15, 0.075);
+    const ledStrip = new THREE.Mesh(new THREE.BoxGeometry(3.16, 0.03, 0.03), ledMat);
+    ledStrip.position.set(0, 0.19, 0.075);
     gantryGroup.add(ledStrip);
 
-    // 左右步进电机座
-    [-1.76, 1.76].forEach((x) => {
-      const mount = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.36, 0.44), matAnodizedBlack);
+    // 左右 NEMA-17 步进电机（分层定子叠片 + 铝端盖 + 黄铜同步轮）
+    [-1.78, 1.78].forEach((x) => {
+      const mount = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.44, 0.54), matAnodizedBlack);
       mount.position.set(x, 0.02, 0);
       mount.castShadow = true;
       gantryGroup.add(mount);
 
-      const pulley = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.1, 16), matBrass);
-      pulley.position.set(x * 0.92, 0.23, 0);
+      const motorTopCap = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.05, 0.34), matBrushedAlum);
+      motorTopCap.position.set(x, 0.27, -0.04);
+      gantryGroup.add(motorTopCap);
+
+      const motorCore = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.32), matGunmetal);
+      motorCore.position.set(x, 0.36, -0.04);
+      gantryGroup.add(motorCore);
+
+      const pulley = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.11, 20), matBrass);
+      pulley.position.set(x * 0.9, 0.28, 0.02);
       gantryGroup.add(pulley);
     });
 
-    // 5. 精致喷墨打印头小车（沿 X 轴高速往复）
+    // 动态柔性数据排线（随打印头移动实时弯曲）
+    const ribbonGeo = new THREE.BufferGeometry();
+    const ribbonVerts = new Float32Array(24 * 2 * 3);
+    const ribbonIndices = [];
+    for (let i = 0; i < 23; i++) {
+      const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+      ribbonIndices.push(a, b, c, b, d, c);
+    }
+    ribbonGeo.setIndex(ribbonIndices);
+    ribbonGeo.setAttribute("position", new THREE.BufferAttribute(ribbonVerts, 3));
+    const ribbonMat = new THREE.MeshStandardMaterial({ color: 0x222733, roughness: 0.45, metalness: 0.35, side: THREE.DoubleSide });
+    const ribbonMesh = new THREE.Mesh(ribbonGeo, ribbonMat);
+    gantryGroup.add(ribbonMesh);
+
+    function updateRibbonCable(hx) {
+      const pos = ribbonGeo.attributes.position;
+      const anchorX = 1.62;
+      for (let i = 0; i < 24; i++) {
+        const t = i / 23;
+        const x = hx + (anchorX - hx) * t;
+        const arch = Math.sin(t * Math.PI) * (0.42 + (1.35 - Math.abs(hx)) * 0.12);
+        const y = 0.28 + arch;
+        const z = -0.14 - Math.sin(t * Math.PI) * 0.18;
+        pos.setXYZ(i * 2, x, y, z - 0.055);
+        pos.setXYZ(i * 2 + 1, x, y, z + 0.055);
+      }
+      pos.needsUpdate = true;
+      ribbonGeo.computeVertexNormals();
+    }
+    updateRibbonCable(0);
+
+    // 5. 高精密工业喷墨打印头小车（CNC 铝壳 + CMYK 四色透明墨盒 + 激光校准线）
     const headGroup = new THREE.Group();
     headGroup.position.set(0, 0.08, 0.04);
     gantryGroup.add(headGroup);
 
-    const headBody = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.32, 0.44), matAnodizedBlack);
+    const headBody = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.34, 0.48), matAnodizedBlack);
     headBody.castShadow = true;
     headGroup.add(headBody);
 
-    // 顶部铝散热片纹理
-    for (let i = -0.18; i <= 0.18; i += 0.06) {
-      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.06, 0.34), matBrushedAlum);
-      fin.position.set(i, 0.18, 0);
-      headGroup.add(fin);
-    }
+    const headFaceplate = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.24, 0.03), matBrushedAlum);
+    headFaceplate.position.set(0, 0.01, 0.245);
+    headGroup.add(headFaceplate);
 
-    // 底部黄铜喷嘴块
-    const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.025, 0.16, 14), matBrass);
-    nozzle.position.set(0, -0.22, 0.02);
+    [-0.34, 0.34].forEach((sx) => {
+      const shroud = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.24, 0.36), matGunmetal);
+      shroud.position.set(sx, -0.02, 0.02);
+      headGroup.add(shroud);
+    });
+
+    // 顶部 4 个半透明发光 CMYK 工业墨盒仓
+    const cmykColors = [0x00e5ff, 0xff2a85, 0xffd166, 0x334155];
+    cmykColors.forEach((col, i) => {
+      const tx = -0.18 + i * 0.12;
+      const tank = new THREE.Mesh(
+        new THREE.BoxGeometry(0.095, 0.13, 0.24),
+        new THREE.MeshStandardMaterial({
+          color: col,
+          emissive: col,
+          emissiveIntensity: i < 3 ? 0.55 : 0.1,
+          roughness: 0.15,
+          metalness: 0.2,
+          transparent: true,
+          opacity: 0.9
+        })
+      );
+      tank.position.set(tx, 0.22, 0.02);
+      tank.castShadow = true;
+      headGroup.add(tank);
+
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.025, 0.25), matAnodizedBlack);
+      cap.position.set(tx, 0.295, 0.02);
+      headGroup.add(cap);
+    });
+
+    // 底部精密黄铜压电喷嘴矩阵
+    const nozzlePlate = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.06, 0.22), matGunmetal);
+    nozzlePlate.position.set(0, -0.19, 0.02);
+    headGroup.add(nozzlePlate);
+
+    const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.022, 0.14, 16), matBrass);
+    nozzle.position.set(0, -0.26, 0.02);
     headGroup.add(nozzle);
 
+    // 打印激光校准光束（工作时在纸面投射锐利光斑）
+    const laserMat = new THREE.MeshBasicMaterial({ color: 0x00f5ff, transparent: true, opacity: 0.0 });
+    const printLaserLine = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.026, 0.26, 12), laserMat);
+    printLaserLine.position.set(0, -0.34, 0.02);
+    headGroup.add(printLaserLine);
+
     // 喷头工作点光源（照亮纸面打印点）
-    const headLight = new THREE.PointLight(0x25f4ee, 0.0, 2.2);
-    headLight.position.set(0, -0.24, 0.06);
+    const headLight = new THREE.PointLight(0x25f4ee, 0.0, 2.4);
+    headLight.position.set(0, -0.26, 0.06);
     headGroup.add(headLight);
 
-    // 6. 机械盖章臂（从左上角伸出，精准盖红章）
+    // 6. 精密关节机械盖章臂（带肩部伺服电机座 + 双连杆 + 黄铜肘关节）
     const stampPivot = new THREE.Group();
     stampPivot.position.set(-2.35, 1.35, -1.35);
     machineGroup.add(stampPivot);
 
-    const armRod = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 3.2, 16), matAnodizedBlack);
-    armRod.rotation.z = -Math.PI / 2;
-    armRod.position.set(1.6, 0, 0);
-    armRod.castShadow = true;
-    stampPivot.add(armRod);
+    const servoBase = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.34, 24), matGunmetal);
+    servoBase.castShadow = true;
+    stampPivot.add(servoBase);
+    const servoRing = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.05, 24), matBrass);
+    servoRing.position.y = 0.14;
+    stampPivot.add(servoRing);
+
+    [-0.06, 0.06].forEach((oz) => {
+      const armRod = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 3.2, 16), matAnodizedBlack);
+      armRod.rotation.z = -Math.PI / 2;
+      armRod.position.set(1.6, 0, oz);
+      armRod.castShadow = true;
+      stampPivot.add(armRod);
+    });
+    const elbowJoint = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.22, 20), matBrass);
+    elbowJoint.rotation.x = Math.PI / 2;
+    elbowJoint.position.set(1.55, 0, 0);
+    stampPivot.add(elbowJoint);
 
     const stampHeadGroup = new THREE.Group();
     stampHeadGroup.position.set(3.2, -0.18, 0);
     stampPivot.add(stampHeadGroup);
 
-    const stampHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, 0.45, 20), matWalnutHandle);
+    const stampHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, 0.45, 24), matWalnutHandle);
     stampHandle.castShadow = true;
     stampHeadGroup.add(stampHandle);
 
-    const stampFerrule = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.08, 20), matBrass);
+    const stampFerrule = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.165, 0.09, 24), matBrass);
     stampFerrule.position.y = -0.22;
     stampHeadGroup.add(stampFerrule);
 
     const stampBlock = new THREE.Mesh(
       new THREE.BoxGeometry(0.42, 0.14, 0.42),
-      new THREE.MeshStandardMaterial({ color: 0xc1121f, roughness: 0.55 })
+      new THREE.MeshStandardMaterial({ color: 0xc1121f, roughness: 0.52 })
     );
     stampBlock.position.y = -0.32;
     stampBlock.castShadow = true;
@@ -2636,7 +2926,8 @@
     }
 
     function updateStatsUI() {
-      document.getElementById("queue-num").textContent = printQueue.length + (currentJob ? 1 : 0);
+      const qTotal = printQueue.length + (currentJob ? 1 : 0);
+      document.getElementById("queue-num").textContent = qTotal;
       document.getElementById("stat-printed").textContent = stats.printed;
       document.getElementById("stat-coins").textContent = stats.coins;
       document.getElementById("stat-ai").textContent = stats.aiCount;
@@ -2645,6 +2936,9 @@
 
       const speedMult = printQueue.length >= 6 ? 2.2 : (printQueue.length >= 3 ? 1.5 : 1.0);
       document.getElementById("speed-badge").textContent = speedMult.toFixed(1) + "x";
+      if (typeof updateOLEDDisplay === "function") {
+        updateOLEDDisplay(currentJob ? "PRINTING..." : "READY", qTotal, !!currentJob);
+      }
     }
 
     function pickRandomUser() {
@@ -2846,10 +3140,15 @@
           }
         }
         headGroup.position.x = headX;
+        updateRibbonCable(headX);
+        laserMat.color.setHex(currentJob.ledColor);
+        laserMat.opacity = 0.58 + Math.sin(elapsed * 45) * 0.25;
       } else {
         // 空闲待机：打印头缓慢回中，灯带呼吸
         headX += (0 - headX) * Math.min(1, dt * 4);
         headGroup.position.x = headX;
+        updateRibbonCable(headX);
+        laserMat.opacity = 0;
         headLight.intensity = 0;
         ledMat.emissiveIntensity = 1.1 + Math.sin(elapsed * 3) * 0.5;
       }
@@ -2925,9 +3224,9 @@
 
       const camMotionEl = document.getElementById("toggle-cam-motion");
       const autoMotion = camMotionEl && camMotionEl.checked;
-      const autoYaw = autoMotion ? Math.sin(elapsed * 0.42) * 0.28 : 0;
-      const autoPitch = autoMotion ? Math.sin(elapsed * 0.27) * 0.16 : 0;
-      const autoZoom = autoMotion ? 1 + Math.sin(elapsed * 0.31) * 0.16 : 1;
+      const autoYaw = autoMotion ? Math.sin(elapsed * 0.21) * 0.28 : 0;
+      const autoPitch = autoMotion ? Math.sin(elapsed * 0.135) * 0.16 : 0;
+      const autoZoom = autoMotion ? 1 + Math.sin(elapsed * 0.155) * 0.16 : 1;
 
       const effYaw = Math.max(-0.55, Math.min(0.55, targetCamAngle.yaw + autoYaw));
       const effPitch = Math.max(-0.35, Math.min(0.35, targetCamAngle.pitch + autoPitch));
@@ -2940,9 +3239,9 @@
       camera.position.y += (desiredY - camera.position.y) * Math.min(1, dt * 6);
       camera.position.z += (desiredZ - camera.position.z) * Math.min(1, dt * 6);
       camera.lookAt(
-        autoMotion ? Math.sin(elapsed * 0.42) * 0.22 : 0,
+        autoMotion ? Math.sin(elapsed * 0.21) * 0.22 : 0,
         0.2,
-        0.35 + (autoMotion ? Math.sin(elapsed * 0.27) * 0.35 : 0)
+        0.35 + (autoMotion ? Math.sin(elapsed * 0.135) * 0.35 : 0)
       );
 
       renderer.render(scene, camera);
